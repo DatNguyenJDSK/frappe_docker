@@ -1,6 +1,9 @@
 # Environment Variables
 .env
 
+# generated at build time by scripts/render-apps-json.sh, contains secrets
+apps.json
+
 # mounted volume
 sites
 

@@ -1,0 +1,10 @@
+[
+  {
+    "url": "https://github.com/frappe/erpnext",
+    "branch": "version-16"
+  },
+  {
+    "url": "https://oauth2:${CUSTOM_APP_TOKEN}@${CUSTOM_APP_HOST}/${CUSTOM_APP_PATH}.git",
+    "branch": "${CUSTOM_APP_BRANCH}"
+  }
+]

@@ -5,14 +5,16 @@
 # Required CI/CD variables (Settings > CI/CD > Variables):
 #   CUSTOM_APP_HOST, CUSTOM_APP_PATH, CUSTOM_APP_BRANCH, CUSTOM_APP_TOKEN
 #     - used to render apps.json for the private custom app (see apps.json.template)
-#   SSH_PRIVATE_KEY (type: File), SSH_KNOWN_HOSTS
-#     - deploy key authorized on both servers
-#   SERVER_USER, PROJECT_DIR
-#     - scoped to both environments (same value unless your setup differs)
-#   SERVER_HOST
-#     - scope this one per GitLab environment (staging vs production host)
 #
 # CI_REGISTRY, CI_REGISTRY_IMAGE, CI_REGISTRY_USER, CI_JOB_TOKEN are predefined by GitLab.
+#
+# The GitLab Runner is registered directly on the deploy server (Docker executor,
+# host's Docker socket mounted into job containers) - no SSH hop needed, deploy
+# jobs run `docker compose` in place against that server's daemon.
+#
+# NOTE: staging uses a plain bench dev container on :8000 (no Traefik/HTTPS);
+# production uses the immutable image + Traefik/HTTPS override. They no longer
+# conflict on ports even though they share one server/runner.
 #
 # This pipeline is meant to be triggered both by pushes to this repo and, via a
 # GitLab multi-project trigger, by the separate custom-app repo's own pipeline:
@@ -59,26 +61,37 @@ build-image:
     - docker push $CI_REGISTRY_IMAGE:$IMAGE_TAG
 
 .deploy-base:
-  image: alpine:3.20
-  before_script:
-    - apk add --no-cache openssh-client rsync
-    - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | ssh-add -
-    - mkdir -p ~/.ssh
-    - echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-    - chmod 700 ~/.ssh && chmod 600 ~/.ssh/known_hosts
+  image: docker:26
+  tags:
+    - deploy-server
   script:
     - sh ./scripts/deploy.sh $ENVIRONMENT
 
-deploy-staging:
-  extends: .deploy-base
+bootstrap-staging:
+  image: docker:26
+  tags:
+    - deploy-server
   stage: deploy-staging
-  needs: ["build-image"]
+  variables:
+    STAGING_WORKSPACE_DIR: /opt/frappe-staging/workspace
+    STAGING_SITE_NAME: staging.localhost
+  script:
+    - sh ./scripts/bootstrap-staging.sh
+  when: manual
+
+deploy-staging:
+  image: docker:26
+  tags:
+    - deploy-server
+  stage: deploy-staging
+  variables:
+    CUSTOM_APP_DIR_NAME: your_custom_app
+    STAGING_SITE_NAME: staging.localhost
   environment:
     name: staging
-    url: https://staging.example.com
-  variables:
-    ENVIRONMENT: staging
+    url: http://staging.example.com:8000
+  script:
+    - sh ./scripts/deploy-staging.sh
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
@@ -91,6 +104,8 @@ deploy-production:
     url: https://example.com
   variables:
     ENVIRONMENT: production
+    PROJECT_NAME: frappe-production
+    ENV_FILE: /opt/frappe-production/.env
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
       when: manual

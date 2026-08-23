@@ -32,3 +32,14 @@ Known caveats to keep in mind
 
 Staging's git-fetch reuses the token baked into the container's git remote at bootstrap time — re-run bootstrap-staging if CUSTOM_APP_TOKEN rotates.
 staging.localhost needs a hosts/DNS entry pointing at the server if you want to browse it by that hostname on port 8000.
+
+
+Custom app trigger-deploy: .gitlab-ci.yml
+trigger-deploy:
+  stage: deploy
+  trigger:
+    project: your-group/frappe_docker
+    branch: main
+  variables:
+    CUSTOM_APP_BRANCH: $CI_COMMIT_REF_NAME
+    CUSTOM_APP_SHA: $CI_COMMIT_SHORT_SHA
